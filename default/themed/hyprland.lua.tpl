@@ -15,4 +15,5 @@ hl.config({
       border_inactive = inactive_border_color,
     },
   },
+  {{ material_hypr_decoration }}
 })

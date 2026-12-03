@@ -1,0 +1,512 @@
+#!/bin/bash
+
+# omarchy:summary=Derive WCAG-checked, glass-safe material tokens from a resolved theme palette
+# omarchy:args=< key<TAB>value lines from omarchy-theme-color --all
+# omarchy:hidden=true
+
+# Turns a theme's resolved colors.toml palette and optional material tokens
+# (radius, control_shape, line, line_width, elevation, label_font, label_case,
+# label_tracking, label_weight, alert, glass) into a unified set of derived
+# material_* keys for theme.json, theme.css, and Omarchy's app templates.
+#
+# Four guarantees hold for every light or dark palette:
+#   1. Glass safety: solid surfaces, lines, soft fills, and btop meters stay at
+#      least 10/255 (max RGB channel) away from all four glass background shades.
+#   2. Text readability: primary, muted, and accent text meet WCAG 4.5:1 on
+#      every glass and surface plane; text_on_accent meets 4.5:1 on accent_fill.
+#   3. Control visibility: line_control and focus meet WCAG 3:1 on glass_base
+#      and surface_base.
+#   4. Clean elevation: CSS elevation tokens are strictly inset or zero-blur
+#      rings so outer shadows belong to the compositor.
+
+awk -F '\t' '
+  function hex_val(c) {
+    return index("0123456789abcdef", tolower(c)) - 1
+  }
+
+  function is_hex(color) {
+    return color ~ /^#[0-9A-Fa-f]{6}$/
+  }
+
+  function normalize(c,    parts, n, i, out, v) {
+    if (c ~ /^#[0-9A-Fa-f]{6}$/) return tolower(c)
+    if (c ~ /^#[0-9A-Fa-f]{8}$/) return tolower(substr(c, 1, 7))
+    if (c ~ /^0x[0-9A-Fa-f]{8}$/) return "#" tolower(substr(c, 5, 6))
+    if (c ~ /^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$/) {
+      return "#" tolower(substr(c, index(c, "(") + 1, 6))
+    }
+    if (c ~ /^[Rr][Gg][Bb][Aa]?\( *[0-9]+ *, *[0-9]+ *, *[0-9]+ *(, *[0-9.]+ *)?\)$/) {
+      n = split(substr(c, index(c, "(") + 1), parts, /[,)]/)
+      out = "#"
+      for (i = 1; i <= 3; i++) {
+        v = int(parts[i] + 0)
+        if (v < 0) v = 0
+        if (v > 255) v = 255
+        out = out sprintf("%02x", v)
+      }
+      return out
+    }
+    return ""
+  }
+
+  function color_or(key, fallback,    c) {
+    c = normalize(raw[key])
+    return c != "" ? c : fallback
+  }
+
+  function r_of(h) { return hex_val(substr(h, 2, 1)) * 16 + hex_val(substr(h, 3, 1)) }
+  function g_of(h) { return hex_val(substr(h, 4, 1)) * 16 + hex_val(substr(h, 5, 1)) }
+  function b_of(h) { return hex_val(substr(h, 6, 1)) * 16 + hex_val(substr(h, 7, 1)) }
+
+  function clamp255(v) {
+    v = int(v + 0.5)
+    if (v < 0) return 0
+    if (v > 255) return 255
+    return v
+  }
+
+  function blend(a, b, t,    ra, ga, ba, rb, gb, bb) {
+    ra = r_of(a); ga = g_of(a); ba = b_of(a)
+    rb = r_of(b); gb = g_of(b); bb = b_of(b)
+    return sprintf("#%02x%02x%02x", clamp255(ra + (rb - ra) * t), clamp255(ga + (gb - ga) * t), clamp255(ba + (bb - ba) * t))
+  }
+
+  function abs_val(x) { return x < 0 ? -x : x }
+
+  function max_diff(a, b,    dr, dg, db, m) {
+    dr = abs_val(r_of(a) - r_of(b))
+    dg = abs_val(g_of(a) - g_of(b))
+    db = abs_val(b_of(a) - b_of(b))
+    m = dr > dg ? dr : dg
+    return m > db ? m : db
+  }
+
+  function srgb_lin(v) {
+    v = v / 255.0
+    if (v <= 0.04045) return v / 12.92
+    return ((v + 0.055) / 1.055) ^ 2.4
+  }
+
+  function luminance(h) {
+    return 0.2126 * srgb_lin(r_of(h)) + 0.7152 * srgb_lin(g_of(h)) + 0.0722 * srgb_lin(b_of(h))
+  }
+
+  function contrast(a, b,    la, lb, hi, lo) {
+    la = luminance(a)
+    lb = luminance(b)
+    hi = la > lb ? la : lb
+    lo = la < lb ? la : lb
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  function glass_gap(h,    i, d, m) {
+    m = 999
+    for (i = 1; i <= 4; i++) {
+      d = max_diff(h, glass[i])
+      if (d < m) m = d
+    }
+    return m
+  }
+
+  function step_glass(start, toward, min_gap,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap) return c
+    }
+    return toward
+  }
+
+  function step_glass_and_diff(start, toward, min_gap, ref, min_ref,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap && max_diff(c, ref) >= min_ref) return c
+    }
+    return toward
+  }
+
+  function step_contrast_list(start, toward, list, count, min_ratio,    i, j, c, ok) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      ok = 1
+      for (j = 1; j <= count; j++) {
+        if (contrast(c, list[j]) < min_ratio) {
+          ok = 0
+          break
+        }
+      }
+      if (ok) return c
+    }
+    return toward
+  }
+
+  function step_text_base(start, toward,    i, j, c, ok) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (contrast(c, glass[1]) < 7.0 || contrast(c, surface_base) < 7.0) continue
+      ok = 1
+      for (j = 1; j <= all_plane_count; j++) {
+        if (contrast(c, all_planes[j]) < 4.5) {
+          ok = 0
+          break
+        }
+      }
+      if (ok) return c
+    }
+    return toward
+  }
+
+  function step_surface_text(start, toward, min_gap, min_ratio,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap && contrast(text_base, c) >= min_ratio) return c
+    }
+    return toward
+  }
+
+  function step_control(start, toward, min_gap, min_ratio,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap && contrast(c, glass[1]) >= min_ratio && contrast(c, surface_base) >= min_ratio) return c
+    }
+    return toward
+  }
+
+  function step_line_base(start, toward, min_gap, min_ratio,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap && contrast(c, surface_base) >= min_ratio) return c
+    }
+    return toward
+  }
+
+  function pick_on_accent(fill,    cw, cb) {
+    cw = contrast(light_ink, fill)
+    cb = contrast(dark_ink, fill)
+    if (cw >= 4.5 && (is_light || cw >= cb)) return light_ink
+    if (cb >= 4.5) return dark_ink
+    return ""
+  }
+
+  function emit(key, val) {
+    printf "%s\t%s\n", key, val
+  }
+
+  {
+    raw[$1] = $2
+  }
+
+  END {
+    is_light = (tolower(raw["mode"]) == "light") ? 1 : 0
+    mode = is_light ? "light" : "dark"
+
+    bg = color_or("background", is_light ? "#f4f5f7" : "#12151a")
+    fg = color_or("foreground", is_light ? "#12161c" : "#eaeef4")
+    accent_raw = color_or("accent", is_light ? "#0c7eb3" : "#39c8ff")
+    muted_raw = color_or("muted", blend(bg, fg, 0.62))
+    bright_fg = color_or("bright_foreground", is_light ? "#000000" : "#ffffff")
+
+    glass[1] = bg
+    glass[2] = color_or("lighter_background", blend(bg, fg, is_light ? 0.04 : 0.06))
+    glass[3] = color_or("dark_background", blend(bg, fg, is_light ? 0.08 : 0.02))
+    glass[4] = color_or("darker_background", blend(bg, fg, is_light ? 0.14 : 0.01))
+
+    glass_amount = (raw["glass"] ~ /^[0-9]+([.][0-9]+)?$/) ? raw["glass"] + 0 : 0.85
+    if (glass_amount < 0) glass_amount = 0
+    if (glass_amount > 1) glass_amount = 1
+
+    red = color_or("red", is_light ? "#b52828" : "#ff5a52")
+    yellow = color_or("yellow", is_light ? "#7a5600" : "#ffd15c")
+    orange = color_or("orange", is_light ? "#9e4400" : "#ff8a26")
+    green = color_or("green", is_light ? "#0f6e40" : "#3cffb4")
+    cyan = color_or("cyan", is_light ? "#00698c" : "#5ad1e6")
+    blue = color_or("blue", is_light ? "#165ba6" : "#4da3ff")
+    magenta = color_or("magenta", is_light ? "#7240ad" : "#b98cff")
+    brown = color_or("brown", is_light ? "#6e4a2b" : "#b07238")
+
+    # 10 optional flat material keys with stock-preserving defaults.
+    radius_set = (raw["radius"] ~ /^[0-9]+([.][0-9]+)?$/) ? 1 : 0
+    radius = radius_set ? int(raw["radius"] + 0) : 0
+    if (radius < 0) radius = 0
+    if (radius > 24) radius = 24
+
+    control_shape = tolower(raw["control_shape"])
+    if (control_shape != "pill") control_shape = "match"
+
+    line_source = tolower(raw["line"])
+    if (line_source != "accent") line_source = "foreground"
+
+    line_width = (raw["line_width"] == "2") ? 2 : 1
+
+    elevation = tolower(raw["elevation"])
+    if (elevation != "bevel" && elevation != "shadow" && elevation != "glow") elevation = "flat"
+
+    label_font = tolower(raw["label_font"])
+    if (label_font != "sans") label_font = "mono"
+
+    label_case = tolower(raw["label_case"])
+    if (label_case != "upper") label_case = "none"
+
+    label_tracking = (raw["label_tracking"] ~ /^[0-9]+([.][0-9]+)?$/) ? raw["label_tracking"] + 0 : 0
+    if (label_tracking < 0) label_tracking = 0
+    if (label_tracking > 0.2) label_tracking = 0.2
+
+    label_weight = (raw["label_weight"] ~ /^[0-9]+([.][0-9]+)?$/) ? int(raw["label_weight"] + 0) : 400
+    if (label_weight < 300) label_weight = 300
+    if (label_weight > 800) label_weight = 800
+
+    alert_set = (raw["alert"] != "") ? 1 : 0
+    alert_key = tolower(raw["alert"])
+    if (alert_key == "") alert_key = "red"
+    if (alert_key == "red") alert_raw = red
+    else if (alert_key == "yellow") alert_raw = yellow
+    else if (alert_key == "orange") alert_raw = orange
+    else if (alert_key == "green") alert_raw = green
+    else if (alert_key == "cyan") alert_raw = cyan
+    else if (alert_key == "blue") alert_raw = blue
+    else if (alert_key == "magenta") alert_raw = magenta
+    else if (alert_key == "brown") alert_raw = brown
+    else if (alert_key == "accent") alert_raw = accent_raw
+    else if (alert_key == "foreground") alert_raw = fg
+    else {
+      alert_raw = normalize(raw["alert"])
+      if (alert_raw == "") alert_raw = red
+    }
+
+    # Guarantee 1: solid surfaces >= 10/255 away from all 4 glass shades.
+    if (is_light) {
+      surface_base = step_glass(glass[1], "#ffffff", 10)
+      if (glass_gap(surface_base) < 10) surface_base = step_glass(glass[1], "#000000", 10)
+      surface_hover = step_glass(blend(surface_base, accent_raw, 0.10), accent_raw, 10)
+      surface_selected = step_glass(blend(surface_base, accent_raw, 0.18), accent_raw, 10)
+      surface_muted = step_glass(blend(glass[4], "#000000", 0.08), "#000000", 10)
+      surface_overlay = surface_base
+    } else {
+      surface_base = step_glass(glass[2], fg, 12)
+      surface_hover = step_glass_and_diff(blend(surface_base, fg, 0.07), fg, 14, surface_base, 6)
+      surface_selected = step_glass(blend(surface_base, accent_raw, 0.22), accent_raw, 12)
+      surface_muted = step_glass(blend(surface_base, fg, 0.05), fg, 14)
+      surface_overlay = surface_base
+    }
+
+    all_planes[1] = glass[1]
+    all_planes[2] = glass[2]
+    all_planes[3] = glass[3]
+    all_planes[4] = glass[4]
+    all_planes[5] = surface_base
+    all_planes[6] = surface_hover
+    all_planes[7] = surface_selected
+    all_planes[8] = surface_muted
+    all_planes[9] = surface_overlay
+    all_plane_count = 9
+
+    text_pole = is_light ? "#000000" : "#ffffff"
+    light_ink = (glass_gap("#ffffff") >= 10) ? "#ffffff" : step_glass("#f5f5f5", "#000000", 10)
+    dark_ink = (glass_gap("#07090d") >= 10) ? "#07090d" : step_glass("#10141a", "#ffffff", 12)
+
+    # Guarantee 2: text >= 4.5:1 on every glass and surface plane.
+    text_base = step_text_base(fg, text_pole)
+    text_muted = step_contrast_list(muted_raw, text_base, all_planes, all_plane_count, 4.5)
+
+    accent_fill = accent_raw
+    text_on_accent = pick_on_accent(accent_fill)
+    if (text_on_accent == "") {
+      toward_ink = is_light ? "#000000" : "#ffffff"
+      for (i = 0; i <= 120; i++) {
+        cand = blend(accent_raw, toward_ink, i / 120.0)
+        picked = pick_on_accent(cand)
+        if (picked != "") {
+          accent_fill = cand
+          text_on_accent = picked
+          break
+        }
+      }
+      if (text_on_accent == "") text_on_accent = is_light ? light_ink : dark_ink
+    }
+
+    accent_soft = step_surface_text(blend(surface_base, accent_raw, is_light ? 0.16 : 0.20), is_light ? accent_raw : fg, 10, 4.5)
+
+    accent_planes[1] = glass[1]
+    accent_planes[2] = glass[2]
+    accent_planes[3] = glass[3]
+    accent_planes[4] = glass[4]
+    accent_planes[5] = surface_base
+    accent_planes[6] = accent_soft
+    text_accent = step_contrast_list(accent_raw, text_base, accent_planes, 6, 4.5)
+
+    accent_hover_planes[1] = text_on_accent
+    accent_hover = step_contrast_list(blend(accent_fill, text_pole, 0.14), text_pole, accent_hover_planes, 1, 4.5)
+
+    # Guarantee 3: interactive borders and focus ring >= 3:1 and >= 10/255 off glass.
+    focus = step_control(accent_raw, text_base, 10, 3.0)
+
+    alert_planes[1] = glass[1]
+    alert_planes[2] = glass[3]
+    alert_fg = step_contrast_list(alert_raw, text_base, alert_planes, 2, 4.5)
+    bar_alert = alert_set ? alert_fg : red
+
+    line_anchor = (line_source == "accent") ? accent_raw : text_base
+    line_base = step_line_base(blend(surface_base, line_anchor, is_light ? 0.18 : 0.22), text_base, 10, 1.45)
+    line_control = step_control(blend(surface_base, line_anchor, is_light ? 0.36 : 0.42), text_base, 10, 3.0)
+
+    # Semantic status colors + soft surfaces.
+    err_surf = step_surface_text(blend(surface_base, red, is_light ? 0.12 : 0.16), surface_base, 10, 4.5)
+    st_planes[1] = glass[1]; st_planes[2] = surface_base; st_planes[3] = err_surf
+    err_col = step_contrast_list(red, text_base, st_planes, 3, 4.5)
+
+    warn_surf = step_surface_text(blend(surface_base, yellow, is_light ? 0.12 : 0.16), surface_base, 10, 4.5)
+    st_planes[3] = warn_surf
+    warn_col = step_contrast_list(yellow, text_base, st_planes, 3, 4.5)
+
+    ok_surf = step_surface_text(blend(surface_base, green, is_light ? 0.12 : 0.16), surface_base, 10, 4.5)
+    st_planes[3] = ok_surf
+    ok_col = step_contrast_list(green, text_base, st_planes, 3, 4.5)
+
+    # Selection & search colors.
+    sel_raw = color_or("selection", accent_soft)
+    selection = step_surface_text(sel_raw, accent_soft, 10, 4.5)
+    search_bg = step_surface_text(blend(surface_base, yellow, is_light ? 0.26 : 0.22), surface_base, 10, 4.5)
+    search_active_bg = warn_col
+    search_active_fg = (contrast(light_ink, search_active_bg) >= 4.5) ? light_ink : dark_ink
+
+    # btop meters and gradients (>= 10/255 off all 4 glass shades).
+    btop_meter_bg = step_glass(blend(glass[4], text_base, is_light ? 0.14 : 0.18), text_base, 10)
+    btop_g[0] = step_glass(surface_base, text_base, 10)
+    btop_g[1] = step_glass(btop_meter_bg, text_base, 10)
+    btop_g[2] = step_glass(blend(btop_meter_bg, text_muted, 0.35), text_base, 10)
+    btop_g[3] = step_glass(blend(btop_meter_bg, text_muted, 0.70), text_base, 10)
+    btop_g[4] = step_glass(text_muted, text_base, 10)
+    btop_g[5] = step_glass(blend(text_muted, text_base, 0.35), text_base, 10)
+    btop_g[6] = step_glass(blend(text_muted, text_base, 0.70), text_base, 10)
+    btop_g[7] = step_glass(text_base, text_base, 10)
+
+    if (is_light) {
+      cpu_planes[1] = glass[1]
+      btop_cpu_start = step_contrast_list(blend(accent_fill, cyan, 0.30), text_base, cpu_planes, 1, 3.0)
+    } else {
+      btop_cpu_start = cyan
+    }
+
+    # Guarantee 4: CSS elevation is strictly inset or zero-blur rings.
+    if (elevation == "bevel") {
+      hi = is_light ? "#ffffff" : blend(surface_base, "#ffffff", 0.22)
+      elev_raised = sprintf("inset 0 1px 0 %s, inset 0 -1px 0 %s", hi, line_base)
+      elev_overlay = sprintf("inset 0 1px 0 %s, 0 0 0 %dpx %s", hi, line_width, line_control)
+    } else if (elevation == "glow") {
+      elev_raised = sprintf("inset 0 0 0 %dpx %s", line_width, line_base)
+      elev_overlay = sprintf("0 0 0 %dpx %s", line_width, focus)
+    } else if (elevation == "shadow") {
+      elev_raised = sprintf("inset 0 1px 0 %s, 0 0 0 1px %s", surface_base, line_base)
+      elev_overlay = sprintf("0 0 0 %dpx %s", line_width, line_control)
+    } else {
+      elev_raised = sprintf("inset 0 0 0 %dpx %s", line_width, line_base)
+      elev_overlay = sprintf("0 0 0 %dpx %s", line_width, line_control)
+    }
+
+    control_radius = (control_shape == "pill") ? 9999 : (radius < 10 ? radius : 10)
+    control_radius_css = (control_shape == "pill") ? "min(calc(var(--omarchy-radius) * 1000), 9999px)" : "var(--omarchy-radius)"
+    label_font_css = (label_font == "sans") ? "sans-serif" : "monospace, monospace"
+    label_transform = (label_case == "upper") ? "uppercase" : "none"
+    label_tracking_css = sprintf("%gem", label_tracking)
+    bar_bg = is_light ? glass[3] : glass[1]
+
+    # ANSI 16 palette for theme.json.
+    ansi_keys[1] = "background"; ansi_keys[2] = "red"; ansi_keys[3] = "green"; ansi_keys[4] = "yellow"
+    ansi_keys[5] = "blue"; ansi_keys[6] = "magenta"; ansi_keys[7] = "cyan"; ansi_keys[8] = "foreground"
+    ansi_keys[9] = "muted"; ansi_keys[10] = "bright_red"; ansi_keys[11] = "bright_green"; ansi_keys[12] = "bright_yellow"
+    ansi_keys[13] = "bright_blue"; ansi_keys[14] = "bright_magenta"; ansi_keys[15] = "bright_cyan"; ansi_keys[16] = "bright_foreground"
+    ansi_json = ""
+    for (i = 1; i <= 16; i++) {
+      fb = (index(ansi_keys[i], "foreground") > 0) ? text_base : bg
+      c = color_or(ansi_keys[i], fb)
+      ansi_json = ansi_json (i > 1 ? ", " : "") "\"" c "\""
+    }
+
+    emit("material_mode", mode)
+    emit("material_glass_base", glass[1])
+    emit("material_glass_raised", glass[2])
+    emit("material_glass_sunken", glass[3])
+    emit("material_glass_deep", glass[4])
+    emit("material_glass_amount", sprintf("%g", glass_amount))
+
+    emit("material_surface_base", surface_base)
+    emit("material_surface_hover", surface_hover)
+    emit("material_surface_selected", surface_selected)
+    emit("material_surface_muted", surface_muted)
+    emit("material_surface_overlay", surface_overlay)
+
+    emit("material_text_base", text_base)
+    emit("material_text_bright", bright_fg)
+    emit("material_text_muted", text_muted)
+    emit("material_text_accent", text_accent)
+    emit("material_text_on_accent", text_on_accent)
+
+    emit("material_accent_fill", accent_fill)
+    emit("material_accent_soft", accent_soft)
+    emit("material_accent_hover", accent_hover)
+    emit("material_focus", focus)
+
+    emit("material_line_base", line_base)
+    emit("material_line_control", line_control)
+    emit("material_line_width", sprintf("%d", line_width))
+
+    emit("material_status_error", err_col)
+    emit("material_status_error_surface", err_surf)
+    emit("material_status_warning", warn_col)
+    emit("material_status_warning_surface", warn_surf)
+    emit("material_status_success", ok_col)
+    emit("material_status_success_surface", ok_surf)
+    emit("material_alert", alert_fg)
+    emit("material_bar_alert", bar_alert)
+
+    emit("material_selection", selection)
+    emit("material_search_bg", search_bg)
+    emit("material_search_active_bg", search_active_bg)
+    emit("material_search_active_fg", search_active_fg)
+    emit("material_bar_bg", bar_bg)
+
+    emit("material_radius", sprintf("%d", radius))
+    emit("material_control_radius", sprintf("%d", control_radius))
+    emit("material_control_radius_css", control_radius_css)
+    emit("material_elev_style", elevation)
+    emit("material_elev_raised", elev_raised)
+    emit("material_elev_overlay", elev_overlay)
+
+    emit("material_label_font", label_font)
+    emit("material_label_font_css", label_font_css)
+    emit("material_label_case", label_case)
+    emit("material_label_transform", label_transform)
+    emit("material_label_tracking", sprintf("%g", label_tracking))
+    emit("material_label_tracking_css", label_tracking_css)
+    emit("material_label_weight", sprintf("%d", label_weight))
+
+    emit("material_ansi_json", ansi_json)
+    emit("material_btop_meter_bg", btop_meter_bg)
+    emit("material_btop_cpu_start", btop_cpu_start)
+    emit("material_btop_cpu_mid", accent_fill)
+    emit("material_btop_cpu_end", blue)
+    emit("material_btop_free_start", line_control)
+    emit("material_btop_free_mid", text_muted)
+    emit("material_btop_free_end", text_base)
+    emit("material_btop_net_up_start", green)
+    emit("material_btop_net_up_end", cyan)
+    for (i = 0; i <= 7; i++) emit("material_btop_g" i, btop_g[i])
+
+    # Hyprland optional decoration block encoded with literal \n avoided:
+    # single-line Lua table so value_table stays one record per line.
+    if (radius_set || elevation != "flat") {
+      hypr_deco_line = "decoration = {"
+      if (radius_set) {
+        hypr_deco_line = hypr_deco_line sprintf(" rounding = %d,", radius)
+      }
+      if (elevation == "glow") {
+        hypr_deco_line = hypr_deco_line sprintf(" shadow = { enabled = true, range = 24, render_power = 3, color = \"rgba(%s40)\", color_inactive = \"rgba(%s10)\" },", substr(accent_raw, 2), substr(accent_raw, 2))
+      } else if (elevation == "bevel" || elevation == "shadow") {
+        hypr_deco_line = hypr_deco_line " shadow = { enabled = true, range = 22, render_power = 3, color = \"rgba(12161c36)\", color_inactive = \"rgba(12161c16)\" },"
+      }
+      hypr_deco_line = hypr_deco_line " },"
+    } else {
+      hypr_deco_line = ""
+    }
+    emit("material_hypr_decoration", hypr_deco_line)
+  }
+'

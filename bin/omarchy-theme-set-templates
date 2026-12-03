@@ -457,7 +457,8 @@ if [[ -f $COLORS_FILE ]]; then
   done < <(omarchy-theme-color --file "$COLORS_FILE" --all)
 
   # The app icons draw from roles derived from the palette, and only render
-  # when every role resolved.
+  # when every role resolved. Otherwise derive the WCAG-checked, glass-safe
+  # material tokens shared by theme.json, theme.css, and Omarchy app templates.
   if [[ $ICONS_ONLY == "true" ]]; then
     icon_roles=0
     while IFS=$'\t' read -r key value; do
@@ -472,6 +473,18 @@ if [[ -f $COLORS_FILE ]]; then
     if (( icon_roles > 0 )); then
       template_files=("$ICON_SET_DIR"/*.svg.tpl)
     fi
+  else
+    theme_name="${OMARCHY_THEME_NAME:-omarchy}"
+    theme_name="${theme_name//\\/}"
+    theme_name="${theme_name//\"/}"
+    THEME_COLORS[theme_name]="$theme_name"
+
+    while IFS=$'\t' read -r key value; do
+      THEME_COLORS[$key]="$value"
+    done < <(
+      for key in "${!THEME_COLORS[@]}"; do printf '%s\t%s\n' "$key" "${THEME_COLORS[$key]}"; done |
+        omarchy-theme-material-palette
+    )
   fi
 
   for key in "${!THEME_COLORS[@]}"; do

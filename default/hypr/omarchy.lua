@@ -36,6 +36,9 @@ require("default.hypr.dictation-backend")
 -- Current theme overrides.
 require_optional.module("omarchy.current.theme.hyprland")
 
+-- Optional live reactive backdrop plugin for themes that ship backdrop.frag.
+require("default.hypr.live-backdrop")
+
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
 

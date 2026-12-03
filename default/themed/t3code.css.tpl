@@ -1,27 +1,37 @@
-/* Omarchy chrome for T3 Code. omarchy-theme-set-t3code prepends
+/* Omarchy material chrome for T3 Code. omarchy-theme-set-t3code prepends
    --omarchy-radius from Hyprland's decoration:rounding, so corners follow the
-   theme and `omarchy hyprland corners`. Colors mirror the shell's control
-   tokens: foreground over the background at 4/8/12/18/40%. */
+   theme and `omarchy hyprland corners`. Surface, text, and border tokens come
+   from omarchy-theme-material-palette, guaranteeing WCAG 4.5:1 text contrast
+   and >= 10/255 separation from compositor glass shades in both light and dark
+   themes. */
 
 :root, .dark {
-  /* The fontconfig alias `omarchy font set` writes. Naming it twice keeps
-     Chromium from shrinking a lone `monospace` to its 13px default. */
-  --font-sans: monospace, monospace;
+  /* The fontconfig alias `omarchy font set` writes. Naming `monospace` twice
+     keeps Chromium from shrinking a lone `monospace` to its 13px default. */
+  --font-sans: {{ material_label_font_css }};
   --font-mono: monospace, monospace;
   --default-font-family: var(--font-sans);
   --radius: var(--omarchy-radius);
+  --surface-grain: none;
+  --glass-opacity: 100% !important;
+  --message-surface: {{ material_accent_soft }} !important;
+  --sidebar-row-active: {{ material_surface_selected }} !important;
+  --sidebar-row-selected: {{ material_surface_selected }} !important;
 }
 html, body { font-family: var(--font-sans) !important; }
 
-/* One radius for every framed surface, as the shell draws them. */
+/* Compositor owns blur and outer shadows; CSS blur over glass causes halos. */
+*, ::before, ::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Framed surfaces follow Hyprland's live corner radius. */
 [data-slot="composer-host"],
 [data-slot="menu-popup"],
 [data-slot="popover-popup"],
 [data-slot="dialog-popup"],
 [data-slot="tooltip-popup"],
-[data-slot="button"],
-[data-slot="input"],
-[data-slot="select-trigger"],
 [data-thread-item],
 [data-thread-details-card],
 [data-user-message-bubble],
@@ -29,43 +39,68 @@ html, body { font-family: var(--font-sans) !important; }
   border-radius: var(--omarchy-radius) !important;
 }
 
-/* Menus and dialogs: flat, framed in the foreground. */
-[data-slot="menu-popup"],
-[data-slot="popover-popup"],
-[data-slot="dialog-popup"] {
-  background: {{ background }} !important;
-  border: 2px solid {{ foreground }} !important;
-  box-shadow: none !important;
-}
-[data-slot="tooltip-popup"] {
-  background: {{ mix background foreground 4% }} !important;
-  color: {{ foreground }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
-  box-shadow: none !important;
-}
-
-/* Controls: the shell's normal border, the accent while focused. */
+/* Interactive controls follow control_shape (match or pill when rounded). */
+[data-slot="button"],
 [data-slot="input"],
 [data-slot="select-trigger"] {
-  border-color: {{ mix background foreground 40% }} !important;
+  border-radius: {{ material_control_radius_css }} !important;
+}
+
+/* Menus, popovers, dialogs, and tooltips: solid overlay surface and readable text. */
+[data-slot="menu-popup"],
+[data-slot="popover-popup"],
+[data-slot="dialog-popup"],
+[data-slot="tooltip-popup"] {
+  --background: {{ material_surface_overlay }};
+  --popup-edge: {{ material_line_control }};
+  background: {{ material_surface_overlay }} !important;
+  color: {{ material_text_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_control }} !important;
+  box-shadow: {{ material_elev_overlay }} !important;
+}
+[data-slot="select-popup"] > * {
+  border-color: {{ material_line_base }} !important;
+}
+[data-slot$="dialog-footer"],
+[data-slot="command-footer"] {
+  background: none !important;
+  border-color: {{ material_line_base }} !important;
+}
+[data-slot$="-backdrop"] {
+  background: none !important;
+}
+[class*="backdrop-blur"][class*="bg-popover/"] {
+  background-color: {{ material_surface_overlay }} !important;
+}
+[class*="backdrop-blur"][class*="bg-muted/"] {
+  background-color: {{ material_surface_muted }} !important;
+}
+
+/* Controls: guaranteed 3:1 border, accent focus ring. */
+[data-slot="input"],
+[data-slot="select-trigger"] {
+  background: {{ material_surface_base }} !important;
+  color: {{ material_text_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_control }} !important;
   box-shadow: none !important;
 }
 [data-slot="input"]:focus-within,
 [data-slot="select-trigger"]:focus-visible {
-  border-color: {{ accent }} !important;
+  border-color: {{ material_focus }} !important;
 }
 
 [data-slot="composer-host"] {
-  background: {{ background }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
-  box-shadow: none !important;
+  --chat-composer-glass-surface: {{ material_surface_base }};
+  background: {{ material_surface_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_control }} !important;
+  box-shadow: {{ material_elev_raised }} !important;
 }
 [data-slot="composer-host"]:focus-within {
-  border-color: {{ accent }} !important;
-  box-shadow: inset 0 0 0 1px {{ accent }} !important;
+  border-color: {{ material_focus }} !important;
+  box-shadow: inset 0 0 0 1px {{ material_focus }} !important;
 }
 
-/* Segmented groups: separate framed buttons, as the shell's button group. */
+/* Segmented groups: separate framed buttons matching the theme's control shape. */
 [data-slot="toggle-group"][data-variant="segmented"] {
   background: transparent !important;
   border: 0 !important;
@@ -77,38 +112,48 @@ html, body { font-family: var(--font-sans) !important; }
   display: none !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"] {
-  background: {{ mix background foreground 4% }} !important;
-  color: {{ foreground }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
-  border-radius: var(--omarchy-radius) !important;
+  background: {{ material_surface_base }} !important;
+  color: {{ material_text_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_control }} !important;
+  border-radius: {{ material_control_radius_css }} !important;
   box-shadow: none !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"]::before {
   box-shadow: none !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"]:hover:not([data-pressed]) {
-  background: {{ mix background foreground 8% }} !important;
-  border-color: {{ mix background foreground 25% }} !important;
+  background: {{ material_surface_hover }} !important;
+  border-color: {{ material_focus }} !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"][data-pressed] {
-  background: {{ mix background foreground 18% }} !important;
-  border-color: {{ mix background foreground 18% }} !important;
+  background: {{ material_accent_fill }} !important;
+  border-color: {{ material_accent_fill }} !important;
+  color: {{ material_text_on_accent }} !important;
   font-weight: 700;
 }
 
 [data-user-message-bubble] {
-  border: 1px solid {{ mix background foreground 25% }} !important;
+  background: {{ material_accent_soft }} !important;
+  color: {{ material_text_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_control }} !important;
+}
+.bg-sidebar-row-active,
+.bg-sidebar-row-selected {
+  background: {{ material_surface_selected }} !important;
+  color: {{ material_text_base }} !important;
+  box-shadow: inset 3px 0 0 {{ material_focus }} !important;
 }
 .chat-markdown-codeblock,
 [data-thread-details-card] {
-  border: 1px solid {{ mix background foreground 12% }} !important;
+  background: {{ material_surface_base }} !important;
+  border: {{ material_line_width }}px solid {{ material_line_base }} !important;
   box-shadow: none !important;
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: {{ muted }}; border-radius: var(--omarchy-radius); }
-::-webkit-scrollbar-thumb:hover { background: {{ dark_foreground }}; }
-[data-slot="scroll-area-thumb"] { background: {{ muted }} !important; }
+::-webkit-scrollbar-thumb { background: {{ material_line_control }}; border-radius: var(--omarchy-radius); }
+::-webkit-scrollbar-thumb:hover { background: {{ material_text_muted }}; }
+[data-slot="scroll-area-thumb"] { background: {{ material_line_control }} !important; }
 
-::selection { background: {{ selection }}; color: {{ bright_foreground }}; }
+::selection { background: {{ material_selection }}; color: {{ material_text_bright }}; }

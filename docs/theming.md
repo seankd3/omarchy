@@ -441,6 +441,10 @@ The icons don't use palette keys directly, because a key means different things 
 
 A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
+## Material tokens and runtime contract
+
+Like `omarchy-theme-icon-palette` derives icon roles, `omarchy-theme-material-palette` derives a WCAG-checked, glass-safe material palette from `colors.toml` during `omarchy-theme-set-templates`. Themes may optionally declare ten flat quoted material tokens (`radius`, `control_shape`, `line`, `line_width`, `elevation`, `label_font`, `label_case`, `label_tracking`, `label_weight`, and `alert`) plus an optional sandboxed GLSL ES 3.00 `backdrop.frag` without shipping Lua code. Every theme switch emits `~/.local/state/omarchy/current/theme/theme.json` and `theme.css` alongside the upgraded `btop.theme`, `t3code.json`, `t3code.css`, `shell.toml`, and `hyprland.lua` outputs; see [theme-protocol.md](theme-protocol.md) for the v1 schema and guarantees.
+
 ## Adding or overriding theme files
 
 - Add palette values to `themes/<name>/colors.toml`.
