@@ -39,11 +39,15 @@ html, body { font-family: var(--font-sans) !important; }
   border-radius: var(--omarchy-radius) !important;
 }
 
-/* Interactive controls follow control_shape (match or pill when rounded). */
-[data-slot="button"],
-[data-slot="input"],
-[data-slot="select-trigger"] {
+/* Interactive controls follow control_shape; compact single-line inputs cap
+   corner radius and keep inline clearance so rounded corners never crowd text. */
+[data-slot="button"] {
   border-radius: {{ material_control_radius_css }} !important;
+}
+[data-slot="input"],
+[data-slot="input-control"],
+[data-slot="select-trigger"] {
+  border-radius: min(var(--omarchy-radius), 10px) !important;
 }
 
 /* Menus, popovers, dialogs, and tooltips: solid overlay surface and readable text. */
@@ -83,6 +87,9 @@ html, body { font-family: var(--font-sans) !important; }
   color: {{ material_text_base }} !important;
   border: {{ material_line_width }}px solid {{ material_line_control }} !important;
   box-shadow: none !important;
+}
+[data-slot="input"] {
+  padding-inline: max(10px, min(var(--omarchy-radius), 12px)) !important;
 }
 [data-slot="input"]:focus-within,
 [data-slot="select-trigger"]:focus-visible {
