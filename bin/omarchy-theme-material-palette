@@ -254,6 +254,32 @@ awk -F '\t' '
     if (label_weight < 300) label_weight = 300
     if (label_weight > 800) label_weight = 800
 
+    motion_style = tolower(raw["motion"])
+    if (motion_style != "snap" && motion_style != "spring" && motion_style != "step") motion_style = "glide"
+    reduced_motion = (raw["no_animations"] == "1") ? 1 : 0
+    if (motion_style == "snap") {
+      m_fast = 80; m_normal = 140; m_slow = 220
+      ease_std = "cubic-bezier(0.15, 0.9, 0.2, 1)"
+      ease_enter = "cubic-bezier(0.12, 0.95, 0.2, 1)"
+      ease_exit = "cubic-bezier(0.4, 0, 1, 1)"
+    } else if (motion_style == "spring") {
+      m_fast = 140; m_normal = 240; m_slow = 360
+      ease_std = "cubic-bezier(0.34, 1.36, 0.64, 1)"
+      ease_enter = "cubic-bezier(0.22, 1.28, 0.36, 1)"
+      ease_exit = "cubic-bezier(0.4, 0, 0.85, 1)"
+    } else if (motion_style == "step") {
+      m_fast = 70; m_normal = 130; m_slow = 200
+      ease_std = "steps(4, end)"
+      ease_enter = "steps(3, end)"
+      ease_exit = "steps(2, end)"
+    } else {
+      m_fast = 120; m_normal = 200; m_slow = 320
+      ease_std = "cubic-bezier(0.22, 1, 0.36, 1)"
+      ease_enter = "cubic-bezier(0.16, 1, 0.3, 1)"
+      ease_exit = "cubic-bezier(0.4, 0, 1, 1)"
+    }
+    if (reduced_motion) { m_fast = 0; m_normal = 0; m_slow = 0 }
+
     alert_set = (raw["alert"] != "") ? 1 : 0
     alert_key = tolower(raw["alert"])
     if (alert_key == "") alert_key = "red"
@@ -478,6 +504,15 @@ awk -F '\t' '
     emit("material_label_tracking", sprintf("%g", label_tracking))
     emit("material_label_tracking_css", label_tracking_css)
     emit("material_label_weight", sprintf("%d", label_weight))
+
+    emit("material_motion_style", motion_style)
+    emit("material_motion_reduced", reduced_motion ? "true" : "false")
+    emit("material_motion_fast", sprintf("%d", m_fast))
+    emit("material_motion_normal", sprintf("%d", m_normal))
+    emit("material_motion_slow", sprintf("%d", m_slow))
+    emit("material_ease_standard", ease_std)
+    emit("material_ease_enter", ease_enter)
+    emit("material_ease_exit", ease_exit)
 
     emit("material_ansi_json", ansi_json)
     emit("material_btop_meter_bg", btop_meter_bg)

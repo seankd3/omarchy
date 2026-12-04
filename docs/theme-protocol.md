@@ -27,6 +27,7 @@ A theme may declare up to ten optional flat quoted keys in `colors.toml`. Every 
 | `label_tracking` | `0` to `0.2` (em) | `0` |
 | `label_weight` | `300` to `800` | `400` |
 | `alert` | any palette key or `#rrggbb` | `red` |
+| `motion` | `glide`, `snap`, `spring`, `step` | `glide` |
 
 ## Schema
 
@@ -62,6 +63,8 @@ CSS custom property names mirror the JSON paths (`--omarchy-<section>-<key>`):
 | `elevation.raised` | `--omarchy-elev-raised` | Inset/zero-blur card edge highlight |
 | `elevation.overlay` | `--omarchy-elev-overlay` | Inset/zero-blur overlay ring |
 | `label.{font,case,tracking,weight}` | `--omarchy-label-{font,transform,tracking,weight}` | Header and UI label style |
+| `motion.{style,fast,normal,slow,reduced}` | `--omarchy-motion-{style,fast,normal,slow}` | Theme motion personality and durations (auto-zeroed when *No animations* is on) |
+| `motion.{easeStandard,easeEnter,easeExit}` | `--omarchy-ease-{standard,enter,exit}` | Easing curves for transitions, entrances, and exits |
 
 ## Four guarantees
 

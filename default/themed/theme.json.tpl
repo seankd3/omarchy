@@ -55,5 +55,15 @@
     "case": "{{ material_label_case }}",
     "tracking": {{ material_label_tracking }},
     "weight": {{ material_label_weight }}
+  },
+  "motion": {
+    "style": "{{ material_motion_style }}",
+    "reduced": {{ material_motion_reduced }},
+    "fast": {{ material_motion_fast }},
+    "normal": {{ material_motion_normal }},
+    "slow": {{ material_motion_slow }},
+    "easeStandard": "{{ material_ease_standard }}",
+    "easeEnter": "{{ material_ease_enter }}",
+    "easeExit": "{{ material_ease_exit }}"
   }
 }

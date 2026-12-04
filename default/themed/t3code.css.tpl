@@ -12,6 +12,12 @@
   --font-mono: monospace, monospace;
   --default-font-family: var(--font-sans);
   --radius: var(--omarchy-radius);
+  --omarchy-motion-fast: {{ material_motion_fast }}ms;
+  --omarchy-motion-normal: {{ material_motion_normal }}ms;
+  --omarchy-motion-slow: {{ material_motion_slow }}ms;
+  --omarchy-ease-standard: {{ material_ease_standard }};
+  --omarchy-ease-enter: {{ material_ease_enter }};
+  --omarchy-ease-exit: {{ material_ease_exit }};
   --surface-grain: none;
   --glass-opacity: 100% !important;
   --message-surface: {{ material_accent_soft }} !important;
@@ -48,6 +54,24 @@ html, body { font-family: var(--font-sans) !important; }
 [data-slot="input-control"],
 [data-slot="select-trigger"] {
   border-radius: min(var(--omarchy-radius), 10px) !important;
+}
+
+[data-slot="button"],
+[data-slot="input"],
+[data-slot="select-trigger"],
+[data-slot="composer-host"],
+[data-thread-item],
+[data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"] {
+  transition:
+    background-color var(--omarchy-motion-fast) var(--omarchy-ease-standard),
+    border-color var(--omarchy-motion-fast) var(--omarchy-ease-standard),
+    color var(--omarchy-motion-fast) var(--omarchy-ease-standard),
+    box-shadow var(--omarchy-motion-fast) var(--omarchy-ease-standard),
+    transform var(--omarchy-motion-fast) var(--omarchy-ease-standard);
+}
+
+[data-slot="button"]:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 /* Menus, popovers, dialogs, and tooltips: solid overlay surface and readable text. */

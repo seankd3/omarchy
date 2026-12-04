@@ -478,6 +478,11 @@ if [[ -f $COLORS_FILE ]]; then
     theme_name="${theme_name//\\/}"
     theme_name="${theme_name//\"/}"
     THEME_COLORS[theme_name]="$theme_name"
+    if [[ -f ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/no-animations.lua ]]; then
+      THEME_COLORS[no_animations]="1"
+    else
+      THEME_COLORS[no_animations]="0"
+    fi
 
     while IFS=$'\t' read -r key value; do
       THEME_COLORS[$key]="$value"

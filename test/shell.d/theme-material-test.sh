@@ -222,3 +222,19 @@ if command -v luac >/dev/null; then
   done
   pass "generated hyprland.lua and default/hypr/live-backdrop.lua parse cleanly"
 fi
+
+# Motion presets emit timed curves and collapse to 0ms when No animations is on.
+printf '%s\nmotion = "spring"\n' "$(cat "$light_colors")" >"$test_tmp/spring.toml"
+spring_next=$(render_fixture "spring" "$test_tmp/spring.toml")
+[[ $(jq -r '.motion.style' "$spring_next/theme.json") == "spring" ]] || fail "spring motion preset reaches theme.json"
+(( $(jq -r '.motion.fast' "$spring_next/theme.json") == 140 )) || fail "spring fast duration is 140ms"
+
+no_anim_home="$test_tmp/home-no-anim"
+mkdir -p "$no_anim_home/.local/state/omarchy/toggles/hypr" "$no_anim_home/.local/state/omarchy/current/next-theme"
+touch "$no_anim_home/.local/state/omarchy/toggles/hypr/no-animations.lua"
+cp "$test_tmp/spring.toml" "$no_anim_home/.local/state/omarchy/current/next-theme/colors.toml"
+HOME="$no_anim_home" XDG_STATE_HOME="$no_anim_home/.local/state" OMARCHY_PATH="$ROOT" OMARCHY_THEME_NAME="spring" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-templates"
+[[ $(jq -r '.motion.reduced' "$no_anim_home/.local/state/omarchy/current/next-theme/theme.json") == "true" ]] || fail "no-animations marks motion.reduced true"
+(( $(jq -r '.motion.fast' "$no_anim_home/.local/state/omarchy/current/next-theme/theme.json") == 0 )) || fail "no-animations zeroes motion durations"
+pass "motion presets compile and obey Omarchy's No animations toggle"
