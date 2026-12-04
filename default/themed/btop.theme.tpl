@@ -42,19 +42,19 @@ theme[temp_start]="{{ green }}"
 theme[temp_mid]="{{ yellow }}"
 theme[temp_end]="{{ red }}"
 
-# CPU graph colors (Teal -> Blue -> Magenta)
-theme[cpu_start]="{{ cyan }}"
-theme[cpu_mid]="{{ blue }}"
+# CPU graph colors
+theme[cpu_start]="{{ mix background magenta 60% }}"
+theme[cpu_mid]="{{ mix background magenta 80% }}"
 theme[cpu_end]="{{ magenta }}"
 
 # Mem/Disk free meter
-theme[free_start]="{{ magenta }}"
-theme[free_mid]="{{ blue }}"
+theme[free_start]="{{ mix background cyan 60% }}"
+theme[free_mid]="{{ mix background cyan 80% }}"
 theme[free_end]="{{ cyan }}"
 
 # Mem/Disk cached meter
-theme[cached_start]="{{ blue }}"
-theme[cached_mid]="{{ cyan }}"
+theme[cached_start]="{{ mix background magenta 60% }}"
+theme[cached_mid]="{{ mix background magenta 80% }}"
 theme[cached_end]="{{ magenta }}"
 
 # Mem/Disk available meter
@@ -62,9 +62,9 @@ theme[available_start]="{{ yellow }}"
 theme[available_mid]="{{ red }}"
 theme[available_end]="{{ red }}"
 
-# Mem/Disk used meter (Green -> Teal -> Blue)
-theme[used_start]="{{ green }}"
-theme[used_mid]="{{ cyan }}"
+# Mem/Disk used meter
+theme[used_start]="{{ mix background blue 60% }}"
+theme[used_mid]="{{ mix background blue 80% }}"
 theme[used_end]="{{ blue }}"
 
 # Download graph colors
@@ -72,14 +72,14 @@ theme[download_start]="{{ yellow }}"
 theme[download_mid]="{{ red }}"
 theme[download_end]="{{ red }}"
 
-# Upload graph colors (Green -> Teal -> Blue)
-theme[upload_start]="{{ green }}"
-theme[upload_mid]="{{ cyan }}"
+# Upload graph colors
+theme[upload_start]="{{ mix background blue 60% }}"
+theme[upload_mid]="{{ mix background blue 80% }}"
 theme[upload_end]="{{ blue }}"
 
 # Process box color gradient for threads, mem and cpu usage
-theme[process_start]="{{ cyan }}"
-theme[process_mid]="{{ blue }}"
+theme[process_start]="{{ mix background magenta 60% }}"
+theme[process_mid]="{{ mix background magenta 80% }}"
 theme[process_end]="{{ magenta }}"
 
 # Graph gradient colors (spectrum shades from background to foreground)
