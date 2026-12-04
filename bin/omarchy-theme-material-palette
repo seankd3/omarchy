@@ -171,6 +171,14 @@ awk -F '\t' '
     return toward
   }
 
+  function step_glass_contrast(start, toward, min_gap, min_ratio,    i, c) {
+    for (i = 0; i <= 120; i++) {
+      c = blend(start, toward, i / 120.0)
+      if (glass_gap(c) >= min_gap && contrast(c, glass[1]) >= min_ratio) return c
+    }
+    return toward
+  }
+
   function step_line_base(start, toward, min_gap, min_ratio,    i, c) {
     for (i = 0; i <= 120; i++) {
       c = blend(start, toward, i / 120.0)
@@ -405,12 +413,11 @@ awk -F '\t' '
     btop_g[6] = step_glass(blend(text_muted, text_base, 0.70), text_base, 10)
     btop_g[7] = step_glass(text_base, text_base, 10)
 
-    if (is_light) {
-      cpu_planes[1] = glass[1]
-      btop_cpu_start = step_contrast_list(blend(accent_fill, cyan, 0.30), text_base, cpu_planes, 1, 3.0)
-    } else {
-      btop_cpu_start = cyan
-    }
+    btop_cpu_start = step_glass_contrast(blend(accent_fill, text_muted, 0.42), text_base, 10, 3.0)
+    btop_cpu_mid = step_glass_contrast(accent_fill, text_base, 10, 3.5)
+    btop_cpu_end = step_glass_contrast(blend(accent_fill, text_base, is_light ? 0.42 : 0.36), text_base, 10, 4.5)
+    btop_net_up_start = step_glass_contrast(succ_col, text_base, 10, 3.0)
+    btop_net_up_end = step_glass_contrast(blend(succ_col, accent_fill, 0.45), text_base, 10, 3.5)
 
     # Guarantee 4: CSS elevation is strictly inset or zero-blur rings.
     if (elevation == "bevel") {
@@ -517,13 +524,13 @@ awk -F '\t' '
     emit("material_ansi_json", ansi_json)
     emit("material_btop_meter_bg", btop_meter_bg)
     emit("material_btop_cpu_start", btop_cpu_start)
-    emit("material_btop_cpu_mid", accent_fill)
-    emit("material_btop_cpu_end", blue)
+    emit("material_btop_cpu_mid", btop_cpu_mid)
+    emit("material_btop_cpu_end", btop_cpu_end)
     emit("material_btop_free_start", line_control)
     emit("material_btop_free_mid", text_muted)
     emit("material_btop_free_end", text_base)
-    emit("material_btop_net_up_start", green)
-    emit("material_btop_net_up_end", cyan)
+    emit("material_btop_net_up_start", btop_net_up_start)
+    emit("material_btop_net_up_end", btop_net_up_end)
     for (i = 0; i <= 7; i++) emit("material_btop_g" i, btop_g[i])
 
     # Hyprland optional decoration block encoded with literal \n avoided:
