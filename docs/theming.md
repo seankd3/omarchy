@@ -445,6 +445,24 @@ The icons don't use palette keys directly, because a key means different things 
 
 A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
+## Theme for any app
+
+Every switch also writes `theme.css` and `theme.json` to `~/.local/state/omarchy/current/theme/`, so an app outside Omarchy follows the theme without a template of its own. Both hold the same roles, derived by `omarchy-theme-material-palette`, because a palette color is not always readable as text: Rose Pine's `muted` reads at 1.5:1 on its background. The surfaces are the shell's fills of the foreground over the background. Each role below starts at its palette color and walks toward black or white, keeping its hue, until it reads on both the background and the selected fill: 4.5:1 for text, 3:1 for borders and focus.
+
+| `theme.json` | `theme.css` | Drawn from |
+|--------------|-------------|------------|
+| `mode`, `background`, `foreground`, `accent` | `color-scheme`, `--omarchy-background`, `--omarchy-foreground`, `--omarchy-accent` | the palette, as given |
+| `surface.base`, `.hover`, `.selected` | `--omarchy-surface`, `-hover`, `-selected` | the foreground at 4%, 8% and 18% over the background |
+| `line.base`, `.control` | `--omarchy-line`, `--omarchy-line-control` | the foreground at 12% (a hairline) and 40% (3:1) |
+| `text.base`, `.muted`, `.accent` | `--omarchy-text`, `-muted`, `-accent` | `foreground`, `muted`, `accent` (4.5:1) |
+| `text.onAccent` | `--omarchy-on-accent` | the background, else the text, else black or white: the first to read on `accent` (4.5:1) |
+| `focus` | `--omarchy-focus` | `accent` (3:1) |
+| `status.error`, `.warning`, `.success` | `--omarchy-error`, `-warning`, `-success` | `red`, `yellow`, `green` (4.5:1) |
+| `ansi` | | `color0` to `color15` |
+| `motion.fast`, `.normal`, `.slow`, `.ease` | `--omarchy-motion-fast`, `-normal`, `-slow`, `--omarchy-ease` | the theme's `motion` |
+
+A theme picks its motion with `motion = "glide"`, `"snap"`, `"spring"` or `"step"` in `colors.toml`. Glide is the default, and the shell's own: 120, 200 and 400ms on its ease-out. `theme.css` drops the durations to 0ms under `prefers-reduced-motion`. An app reloads them when `~/.local/state/omarchy/current/theme.generation` changes, which every switch rewrites after the new theme is in place.
+
 ## Adding or overriding theme files
 
 - Add palette values to `themes/<name>/colors.toml`.

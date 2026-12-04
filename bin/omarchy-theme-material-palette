@@ -1,0 +1,89 @@
+#!/bin/bash
+
+# omarchy:summary=Derive readable UI colors and motion from a resolved theme palette
+# omarchy:args=< key<TAB>value lines from omarchy-theme-color --all
+# omarchy:hidden=true
+
+# theme.css and theme.json give apps outside Omarchy the theme as UI roles
+# rather than raw palette keys, because a palette color is not always readable
+# as text: Rose Pine's muted reads at 1.5:1 on its background. Surfaces are the
+# shell's fills of the foreground over the background. Text and every role
+# below starts at its palette color and walks toward black or white, whichever
+# stands out more on the background, keeping its hue, until it reads on the
+# background and on the selected fill, the two ends of every fill between
+# them: WCAG's 4.5:1 for text, 3:1 for borders and focus rings.
+#
+# A theme picks its motion with `motion` in colors.toml, from the presets
+# below; glide is the shell's own ease-out. Prints every key or, when the
+# background, foreground or accent isn't a #rrggbb color, none.
+
+roles='
+text_muted    muted         4.5
+text_accent   accent        4.5
+focus         accent        3
+line_control  line_control  3
+error         red           4.5
+warning       yellow        4.5
+success       green         4.5'
+
+motions='
+glide   120 200 400 cubic-bezier(0.23, 1, 0.32, 1)
+snap     80 140 240 cubic-bezier(0.2, 0.9, 0.1, 1)
+spring  160 280 480 cubic-bezier(0.34, 1.36, 0.64, 1)
+step    100 200 400 steps(4, end)'
+
+awk -F '\t' -v roles="$roles" -v motions="$motions" '
+  function is_hex(c) { return c ~ /^#[0-9A-Fa-f]{6}$/ }
+  function hex(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+  function channel(c, i) { return hex(substr(c, i, 1)) * 16 + hex(substr(c, i + 1, 1)) }
+  function mix(a, b, p,    i, out) {
+    out = "#"
+    for (i = 2; i <= 6; i += 2) out = out sprintf("%02x", int(channel(a, i) + (channel(b, i) - channel(a, i)) * p + 0.5))
+    return out
+  }
+  function linear(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+  function luminance(c) { return 0.2126 * linear(channel(c, 2)) + 0.7152 * linear(channel(c, 4)) + 0.0722 * linear(channel(c, 6)) }
+  function contrast(a, b,    la, lb) {
+    la = luminance(a); lb = luminance(b)
+    return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05)
+  }
+  function reads(c, ratio) { return contrast(c, bg) >= ratio && contrast(c, selected) >= ratio }
+  function readable(from, ratio,    i, c) {
+    for (i = 0; i <= 50; i++) if (reads(c = mix(from, pole, i / 50), ratio)) return c
+    return pole
+  }
+
+  { color[$1] = tolower($2) }
+
+  END {
+    bg = color["background"]; fg = color["foreground"]; accent = color["accent"]
+    if (!is_hex(bg) || !is_hex(fg) || !is_hex(accent)) exit
+
+    out["surface"] = mix(bg, fg, 0.04)
+    out["surface_hover"] = mix(bg, fg, 0.08)
+    out["surface_selected"] = selected = mix(bg, fg, 0.18)
+    out["line"] = mix(bg, fg, 0.12)
+    color["line_control"] = mix(bg, fg, 0.4)
+
+    pole = contrast(bg, "#000000") > contrast(bg, "#ffffff") ? "#000000" : "#ffffff"
+    out["text"] = text = readable(fg, 4.5)
+    split(bg " " text " #000000 #ffffff", ink, " ")
+    for (i = 1; contrast(ink[i], accent) < 4.5; i++) continue
+    out["on_accent"] = ink[i]
+
+    n = split(roles, rows, "\n")
+    for (i = 1; i <= n; i++) {
+      if (split(rows[i], f, " ") < 3) continue
+      out[f[1]] = readable(is_hex(color[f[2]]) ? color[f[2]] : text, f[3])
+    }
+
+    n = split(motions, rows, "\n")
+    for (i = 1; i <= n; i++) if (split(rows[i], f, " ") >= 5) preset[f[1]] = rows[i]
+    split(preset[color["motion"] in preset ? color["motion"] : "glide"], f, " ")
+    out["motion_fast"] = f[2]; out["motion_normal"] = f[3]; out["motion_slow"] = f[4]
+    out["motion_ease"] = preset[f[1]]
+    sub(/^ *[a-z]+ +[0-9]+ +[0-9]+ +[0-9]+ +/, "", out["motion_ease"])
+
+    for (key in out) print "material_" key "\t" out[key]
+  }
+'

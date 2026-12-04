@@ -472,6 +472,11 @@ if [[ -f $COLORS_FILE ]]; then
     if (( icon_roles > 0 )); then
       template_files=("$ICON_SET_DIR"/*.svg.tpl)
     fi
+  else
+    # theme.css and theme.json draw from readable UI roles and motion.
+    while IFS=$'\t' read -r key value; do
+      THEME_COLORS[$key]="$value"
+    done < <(for key in "${!THEME_COLORS[@]}"; do printf '%s\t%s\n' "$key" "${THEME_COLORS[$key]}"; done | omarchy-theme-material-palette)
   fi
 
   for key in "${!THEME_COLORS[@]}"; do
