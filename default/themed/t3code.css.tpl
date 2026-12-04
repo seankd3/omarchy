@@ -20,7 +20,7 @@ html, body { font-family: var(--font-sans) !important; }
 [data-slot="dialog-popup"],
 [data-slot="tooltip-popup"],
 [data-slot="button"],
-[data-slot="input"],
+[data-slot="input-control"],
 [data-slot="select-trigger"],
 [data-thread-item],
 [data-thread-details-card],
@@ -44,13 +44,17 @@ html, body { font-family: var(--font-sans) !important; }
   box-shadow: none !important;
 }
 
-/* Controls: the shell's normal border, the accent while focused. */
-[data-slot="input"],
+/* Controls: the shell's normal border, the accent while focused. A text
+   field's frame is its input-control wrapper, not the field inside it. */
+[data-slot="input-control"],
 [data-slot="select-trigger"] {
   border-color: {{ mix background foreground 40% }} !important;
   box-shadow: none !important;
 }
-[data-slot="input"]:focus-within,
+[data-slot="input-control"]::before {
+  box-shadow: none !important;
+}
+[data-slot="input-control"]:focus-within,
 [data-slot="select-trigger"]:focus-visible {
   border-color: {{ accent }} !important;
 }
