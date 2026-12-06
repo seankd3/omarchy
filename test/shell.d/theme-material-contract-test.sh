@@ -174,3 +174,144 @@ fi
 [[ ! -e $state_home/.local/state/omarchy/current/next-theme ]] ||
   fail "failed template render cleans up staging next-theme directory"
 pass "omarchy-theme-set preserves the working theme when template rendering fails"
+
+# 11. Stock theme t3code.css keeps live --omarchy-radius for control_shape=match.
+rm -rf "$next" && mkdir -p "$next"
+cp "$ROOT/themes/tokyo-night/colors.toml" "$next/colors.toml"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+grep -q -- '--omarchy-control-radius: var(--omarchy-radius);' "$next/t3code.css" ||
+  fail "stock theme t3code.css derives control radius from live --omarchy-radius"
+pass "stock theme t3code.css preserves live rounded controls"
+
+# 12. omarchy-theme-set-gnome wires current/theme/gtk.css into GTK4 while preserving user CSS, symlinks, and read-only files.
+stub_bin="$test_tmp/bin"
+mkdir -p "$stub_bin" "$home/.local/state/omarchy/current/theme" "$home/.config/gtk-4.0" "$test_tmp/dots"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/gsettings"
+printf '#!/bin/bash\nexit 0\n' >"$stub_bin/dconf"
+chmod +x "$stub_bin/gsettings" "$stub_bin/dconf"
+cp "$ROOT/themes/tokyo-night/colors.toml" "$home/.local/state/omarchy/current/theme/colors.toml"
+cp "$next/gtk.css" "$home/.local/state/omarchy/current/theme/gtk.css"
+printf 'label { color: red; }\n' >"$test_tmp/dots/gtk.css"
+chmod 0644 "$test_tmp/dots/gtk.css"
+ln -sf "$test_tmp/dots/gtk.css" "$home/.config/gtk-4.0/gtk.css"
+
+HOME="$home" XDG_CONFIG_HOME="$home/.config" DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-gnome"
+HOME="$home" XDG_CONFIG_HOME="$home/.config" DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-gnome"
+[[ -L $home/.config/gtk-4.0/gtk.css ]] || fail "omarchy-theme-set-gnome preserves symlinked gtk.css"
+[[ $(stat -c '%a' "$test_tmp/dots/gtk.css") == 644 ]] || fail "omarchy-theme-set-gnome preserves gtk.css permissions"
+grep -qx 'label { color: red; }' "$test_tmp/dots/gtk.css" || fail "omarchy-theme-set-gnome preserves user gtk.css rules"
+(( $(grep -c 'omarchy-theme begin' "$test_tmp/dots/gtk.css") == 1 )) || fail "omarchy-theme-set-gnome imports gtk.css idempotently"
+grep -qxF "@import url(\"file://$home/.local/state/omarchy/current/theme/gtk.css\");" "$test_tmp/dots/gtk.css" ||
+  fail "omarchy-theme-set-gnome imports current theme gtk.css"
+
+# Read-only gtk.css is left untouched with original mode.
+rm -f "$home/.config/gtk-4.0/gtk.css"
+printf 'label { color: blue; }\n' >"$home/.config/gtk-4.0/gtk.css"
+chmod 0444 "$home/.config/gtk-4.0/gtk.css"
+HOME="$home" XDG_CONFIG_HOME="$home/.config" DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-gnome"
+[[ $(stat -c '%a' "$home/.config/gtk-4.0/gtk.css") == 444 ]] || fail "omarchy-theme-set-gnome leaves read-only gtk.css permissions unchanged"
+[[ $(<"$home/.config/gtk-4.0/gtk.css") == 'label { color: blue; }' ]] || fail "omarchy-theme-set-gnome leaves read-only gtk.css content untouched"
+chmod 0644 "$home/.config/gtk-4.0/gtk.css"
+pass "omarchy-theme-set-gnome wires GTK4 gtk.css idempotently while preserving user CSS, symlinks, and read-only files"
+
+# 13. Declarative Hyprland animations & geometry: stock themes keep defaults; expressive themes compile valid Lua + shell [motion]/[material] + backdrop flag.
+rm -rf "$next" && mkdir -p "$next"
+cp "$ROOT/themes/tokyo-night/colors.toml" "$next/colors.toml"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+jq -e '.world.backdrop == false and (.motion.curve | length == 4) and .motion.scale == 1' "$next/theme.json" >/dev/null ||
+  fail "stock theme emits default motion scale/curve and world.backdrop=false"
+if command -v lua >/dev/null; then
+  out=$(lua - "$next/hyprland.lua" <<'LUA'
+local rounding, border_size, curves, anims = nil, nil, 0, 0
+hl = {
+  config = function(c)
+    if c.decoration and c.decoration.rounding ~= nil then rounding = c.decoration.rounding end
+    if c.general and c.general.border_size ~= nil then border_size = c.general.border_size end
+  end,
+  curve = function() curves = curves + 1 end,
+  animation = function() anims = anims + 1 end,
+}
+dofile(arg[1])
+print(tostring(rounding), tostring(border_size), curves, anims)
+LUA
+)
+  [[ $out == $'nil\tnil\t0\t0' ]] || fail "stock theme hyprland.lua leaves rounding, border_size, and animations untouched (got: $out)"
+fi
+pass "stock theme hyprland.lua preserves default compositor animations and geometry"
+
+rm -rf "$next" && mkdir -p "$next"
+cat >"$next/colors.toml" <<'EOF'
+mode = "light"
+background = "#eaf0f8"
+foreground = "#0a0f18"
+accent = "#0071e3"
+radius = "18"
+border_width = "1"
+control_shape = "pill"
+elevation = "bevel"
+motion = "spring"
+motion_speed = "1.2"
+window_open = "slide"
+workspace_motion = "slide"
+EOF
+printf '// omarchy-cinema contract 17\n' >"$next/backdrop.frag"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+jq -e '.world.backdrop == true and .shape.radius == 18 and .shape.controlShape == "pill" and .motion.style == "spring" and .motion.windowOpen == "slide" and .motion.workspace == "slide" and .motion.curve[1] == 1.36' "$next/theme.json" >/dev/null ||
+  fail "expressive theme emits synchronized world.backdrop, motion curve, and shape tokens in theme.json"
+grep -q '^\[motion\]' "$next/shell.toml" && grep -q '^style  = "spring"' "$next/shell.toml" && grep -q '^backdrop       = true' "$next/shell.toml" ||
+  fail "shell.toml emits synchronized [motion] and [material] sections"
+if command -v lua >/dev/null; then
+  out=$(lua - "$next/hyprland.lua" <<'LUA'
+local rounding, border_size, curve_name, cy1, win_in_style, ws_style = nil, nil, nil, nil, nil, nil
+hl = {
+  config = function(c)
+    if c.decoration and c.decoration.rounding ~= nil then rounding = c.decoration.rounding end
+    if c.general and c.general.border_size ~= nil then border_size = c.general.border_size end
+  end,
+  curve = function(name, def) curve_name = name; cy1 = def.points[1][2] end,
+  animation = function(a)
+    if a.leaf == "windowsIn" then win_in_style = a.style end
+    if a.leaf == "workspaces" then ws_style = a.style end
+  end,
+}
+dofile(arg[1])
+print(rounding, border_size, curve_name, cy1, win_in_style, ws_style)
+LUA
+)
+  [[ $out == $'18\t1\tomarchyTheme\t1.36\tslide\tslide' ]] ||
+    fail "expressive theme hyprland.lua compiles spring curve, rounding, border_size, and styles (got: $out)"
+fi
+pass "expressive theme compiles declarative Hyprland animations, Quickshell [motion]/[material], and world.backdrop"
+
+# 14. Invalid optional motion/geometry tokens are ignored safely without overriding Hyprland defaults.
+rm -rf "$next" && mkdir -p "$next"
+cat >"$next/colors.toml" <<'EOF'
+background = "#101010"
+foreground = "#e6e6e6"
+accent = "#4da3ff"
+radius = "abc"
+border_width = "bogus"
+motion = "teleport"
+motion_speed = "fast"
+EOF
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+jq -e '.shape.radius == 0 and .motion.style == "glide" and .motion.scale == 1' "$next/theme.json" >/dev/null ||
+  fail "malformed optional tokens fall back safely"
+if command -v lua >/dev/null; then
+  out=$(lua - "$next/hyprland.lua" <<'LUA'
+local rounding, border_size, curves = nil, nil, 0
+hl = {
+  config = function(c)
+    if c.decoration and c.decoration.rounding ~= nil then rounding = c.decoration.rounding end
+    if c.general and c.general.border_size ~= nil then border_size = c.general.border_size end
+  end,
+  curve = function() curves = curves + 1 end,
+  animation = function() end,
+}
+dofile(arg[1])
+print(tostring(rounding), tostring(border_size), curves)
+LUA
+)
+  [[ $out == $'nil\tnil\t0' ]] || fail "malformed optional tokens do not emit compositor overrides (got: $out)"
+fi
+pass "malformed optional tokens fall back cleanly without overriding Hyprland defaults"

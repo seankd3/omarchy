@@ -449,6 +449,16 @@ The icons don't use palette keys directly, because a key means different things 
 
 A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
 
+## Material Protocol v1 (`theme.json` and `theme.css`)
+
+Alongside palette-only color substitution, `omarchy-theme-set-templates` runs `omarchy-theme-material-palette` to derive a shared Material Protocol v1 contract (`theme.json` and `theme.css`) for every theme, and exposes those semantic tokens to all built-in and user `.tpl` files (`gtk.css.tpl`, `t3code.css.tpl`, `obsidian.css.tpl`, etc.).
+
+Every theme automatically gets a 4-tier glass background ramp (`glass_base`, `glass_raised`, `glass_sunken`, `glass_deep`), solid interactive surfaces kept at least `10/255` away from all four glass shades (`surface_base`, `surface_hover`, `surface_selected`, `surface_muted`, `surface_overlay`), WCAG >= 4.5:1 text inks (`text_base`, `text_muted`, `text_accent`, `text_on_accent`), semantic lines, status surfaces, syntax colors, corner radii, elevation shadows, label typography, and motion curves.
+
+Themes may customize material identity with optional keys in `colors.toml` (all default cleanly for standard 16-color palettes): `glass`, `radius` (`0..24`), `border_width` (`0..6`), `control_shape` (`match`, `pill`, or `square`), `line` (`foreground` or `accent`), `line_width` (`1` or `2`), `elevation` (`flat`, `bevel`, `shadow`, or `glow`), `label_font` (`mono` or `sans`), `label_case` (`none` or `upper`), `label_tracking`, `label_weight`, `alert`, `motion` (`glide`, `snap`, `spring`, or `step`), `motion_speed` (`0.5..2.0`), `window_open` (`popin`, `slide`, or `fade`), and `workspace_motion` (`none`, `slide`, `slidevert`, or `fade`).
+
+When a theme declares motion or geometry keys in `colors.toml`, Omarchy's trusted `default/themed/hyprland.lua.tpl` compiles them into declarative Hyprland animation curves, window rounding, and border width while keeping installed themes free of executable Lua; user `hypr/looknfeel.lua` and toggles (`no-animations.lua`, `corners-*.lua`, `window-no-gaps.lua`) always load afterward and win. The matching `[motion]` and `[material]` sections in `shell.toml` synchronize Quickshell (`Style.duration`, `Style.easeOut`, `Style.controlRadius`, `Style.elevation`) with Hyprland and apps. Themes shipping a sandboxed GLSL `backdrop.frag` alongside fallback stills are flagged via `world.backdrop = true` in `theme.json` and `shell.toml`. When `~/.local/state/omarchy/toggles/hypr/no-animations.lua` is active, CSS/JSON motion durations resolve to `0ms` and `motion.reduced` is `true`.
+
 ## Adding or overriding theme files
 
 - Add palette values to `themes/<name>/colors.toml`.

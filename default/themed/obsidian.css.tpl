@@ -1,59 +1,63 @@
-/* Omarchy Theme for Obsidian */
+/* Omarchy Material Protocol v1 for Obsidian ({{ material_mode }}). */
 
 .theme-dark, .theme-light {
-  /* Core colors */
-  --background-primary: {{ background }};
-  --background-primary-alt: {{ background }};
-  --background-secondary: {{ background }};
-  --background-secondary-alt: {{ background }};
-  --text-normal: {{ foreground }};
+  /* Layered surfaces (glass + solid interactive planes) */
+  --background-primary: {{ glass_base }};
+  --background-primary-alt: {{ glass_raised }};
+  --background-secondary: {{ glass_sunken }};
+  --background-secondary-alt: {{ glass_deep }};
+  --background-modifier-hover: {{ surface_hover }};
+  --background-modifier-active-hover: {{ surface_selected }};
+  --background-modifier-border: {{ line_base }};
+  --background-modifier-border-hover: {{ line_control }};
+  --background-modifier-border-focus: {{ focus }};
 
-  /* Selection colors */
-  --text-selection: {{ selection_background }};
+  /* Typography & selection */
+  --text-normal: {{ text_base }};
+  --text-muted: {{ text_muted }};
+  --text-faint: {{ text_muted }};
+  --text-on-accent: {{ text_on_accent }};
+  --text-selection: {{ selection_safe }};
 
-  /* Border color */
-  --background-modifier-border: {{ muted }};
+  /* Shape */
+  --radius-s: {{ card_radius }}px;
+  --radius-m: {{ radius }}px;
+  --radius-l: {{ radius }}px;
 
   /* Semantic heading colors */
-  --text-title-h1: {{ red }};
-  --text-title-h2: {{ green }};
-  --text-title-h3: {{ yellow }};
-  --text-title-h4: {{ blue }};
-  --text-title-h5: {{ magenta }};
-  --text-title-h6: {{ magenta }};
+  --text-title-h1: {{ syntax_red }};
+  --text-title-h2: {{ syntax_green }};
+  --text-title-h3: {{ syntax_yellow }};
+  --text-title-h4: {{ syntax_blue }};
+  --text-title-h5: {{ syntax_magenta }};
+  --text-title-h6: {{ syntax_magenta }};
 
   /* Links and accents */
-  --text-link: {{ blue }};
-  --text-accent: {{ accent }};
-  --text-accent-hover: {{ accent }};
-  --interactive-accent: {{ accent }};
-  --interactive-accent-hover: {{ accent }};
+  --text-link: {{ text_accent }};
+  --text-accent: {{ text_accent }};
+  --text-accent-hover: {{ text_accent }};
+  --interactive-accent: {{ accent_fill }};
+  --interactive-accent-hover: {{ accent_hover }};
 
-  /* Muted text */
-  --text-muted: color-mix(in srgb, {{ foreground }} 70%, transparent);
-  --text-faint: color-mix(in srgb, {{ foreground }} 55%, transparent);
-
-  /* Code */
-  --code-normal: {{ cyan }};
-
-  /* Errors and success */
-  --text-error: {{ red }};
-  --text-error-hover: {{ red }};
-  --text-success: {{ green }};
+  /* Code & status */
+  --code-normal: {{ syntax_cyan }};
+  --code-background: {{ surface_base }};
+  --text-error: {{ status_error }};
+  --text-error-hover: {{ status_error }};
+  --text-success: {{ status_success }};
 
   /* Tags */
-  --tag-color: {{ cyan }};
-  --tag-background: {{ muted }};
+  --tag-color: {{ text_accent }};
+  --tag-background: {{ accent_soft }};
 
   /* Graph */
-  --graph-line: {{ muted }};
-  --graph-node: {{ accent }};
-  --graph-node-focused: {{ blue }};
-  --graph-node-tag: {{ cyan }};
-  --graph-node-attachment: {{ green }};
+  --graph-line: {{ line_control }};
+  --graph-node: {{ accent_fill }};
+  --graph-node-focused: {{ focus }};
+  --graph-node-tag: {{ syntax_cyan }};
+  --graph-node-attachment: {{ syntax_green }};
 }
 
-/* Headers */
 .cm-header-1, .markdown-rendered h1 { color: var(--text-title-h1); }
 .cm-header-2, .markdown-rendered h2 { color: var(--text-title-h2); }
 .cm-header-3, .markdown-rendered h3 { color: var(--text-title-h3); }
@@ -61,39 +65,17 @@
 .cm-header-5, .markdown-rendered h5 { color: var(--text-title-h5); }
 .cm-header-6, .markdown-rendered h6 { color: var(--text-title-h6); }
 
-/* Code blocks */
-.markdown-rendered code {
-  color: {{ cyan }};
-}
+.markdown-rendered code { color: {{ syntax_cyan }}; }
 
-/* Syntax highlighting */
-.cm-s-obsidian span.cm-keyword { color: {{ red }}; }
-.cm-s-obsidian span.cm-string { color: {{ green }}; }
-.cm-s-obsidian span.cm-number { color: {{ yellow }}; }
-.cm-s-obsidian span.cm-comment { color: {{ muted }}; }
-.cm-s-obsidian span.cm-operator { color: {{ blue }}; }
-.cm-s-obsidian span.cm-def { color: {{ blue }}; }
+.cm-s-obsidian span.cm-keyword { color: {{ syntax_red }}; }
+.cm-s-obsidian span.cm-string { color: {{ syntax_green }}; }
+.cm-s-obsidian span.cm-number { color: {{ syntax_yellow }}; }
+.cm-s-obsidian span.cm-comment { color: {{ text_muted }}; }
+.cm-s-obsidian span.cm-operator { color: {{ syntax_blue }}; }
+.cm-s-obsidian span.cm-def { color: {{ syntax_blue }}; }
 
-/* Links */
-.markdown-rendered a {
-  color: var(--text-link);
-}
-
-/* Blockquotes */
-.markdown-rendered blockquote {
-  border-left-color: {{ accent }};
-}
-
-/* Active elements */
-.workspace-leaf.mod-active .workspace-leaf-header-title {
-  color: var(--interactive-accent);
-}
-
-.nav-file-title.is-active {
-  color: var(--interactive-accent);
-}
-
-/* Search results */
-.search-result-file-title {
-  color: var(--interactive-accent);
-}
+.markdown-rendered a { color: var(--text-link); }
+.markdown-rendered blockquote { border-left-color: {{ accent_fill }}; }
+.workspace-leaf.mod-active .workspace-leaf-header-title { color: var(--interactive-accent); }
+.nav-file-title.is-active { color: var(--interactive-accent); }
+.search-result-file-title { color: var(--interactive-accent); }

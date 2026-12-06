@@ -35,3 +35,32 @@ fi
 
 # Every theme uses the Adwaita icons, which GTK brings along.
 set_if_changed icon-theme "Adwaita"
+
+# Wire the generated Material Protocol gtk.css into GTK4's user stylesheet once,
+# preserving user rules, permissions, symlinks, and managed blocks from other tools (glass).
+if [[ -f $THEME_DIR/gtk.css ]]; then
+  gtk_css="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/gtk.css"
+  import_line="@import url(\"file://$THEME_DIR/gtk.css\");"
+  if ! grep -qxF "$import_line" "$gtk_css" 2>/dev/null; then
+    mkdir -p "${gtk_css%/*}" 2>/dev/null || true
+    target=$gtk_css
+    [[ -L $gtk_css ]] && target=$(realpath -m "$gtk_css")
+    if [[ ! -e $target || -w $target ]] && tmp=$(mktemp "${target}.omarchy-tmp.XXXXXX" 2>/dev/null); then
+      if [[ -f $target ]]; then
+        chmod --reference="$target" "$tmp" 2>/dev/null || chmod 0644 "$tmp"
+      else
+        chmod 0644 "$tmp"
+      fi
+      {
+        if [[ -f $target ]]; then
+          awk '
+            $0 == "/* omarchy-theme begin */" { skip = 1; next }
+            $0 == "/* omarchy-theme end */" { skip = 0; next }
+            !skip { print }
+          ' "$target"
+        fi
+        printf '/* omarchy-theme begin */\n%s\n/* omarchy-theme end */\n' "$import_line"
+      } >"$tmp" && mv "$tmp" "$target" || rm -f "$tmp"
+    fi
+  fi
+fi

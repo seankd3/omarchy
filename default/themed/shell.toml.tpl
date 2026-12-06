@@ -233,3 +233,21 @@ selected-border         = "{{ accent }}"
 selected-border-alpha   = 1.0
 unselected-border       = "{{ foreground }}"
 unselected-border-alpha = 0.28
+
+[motion]
+# Material Protocol v1 motion profile synchronized with Hyprland and apps.
+style  = "{{ motion_style }}"
+scale  = {{ motion_scale }}
+curve  = "{{ shell_motion_curve }}"
+fast   = {{ motion_fast_ms }}
+normal = {{ motion_normal_ms }}
+slow   = {{ motion_slow_ms }}
+
+[material]
+# Material Protocol v1 structural grammar tokens for shell controls.
+control-shape  = "{{ control_shape }}"
+elevation      = "{{ elevation_style }}"
+label-case     = "{{ label_case_key }}"
+label-tracking = {{ label_tracking_num }}
+label-weight   = {{ label_weight }}
+backdrop       = {{ world_backdrop }}

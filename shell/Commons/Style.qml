@@ -373,14 +373,25 @@ QtObject {
   // them off for machines that render on the CPU. Every shell animation runs
   // for Style.duration(ms), which is then 0, so nothing is drawn in between.
   property bool reduceMotion: false
+  property string motionStyle: "glide"
+  property real motionScale: 1.0
+  property string controlShape: "match"
+  readonly property int controlRadius: controlShape === "pill" ? 9999 : (controlShape === "square" ? 0 : cornerRadius)
+  property string elevation: "flat"
+  property string labelCase: "none"
+  property real labelTracking: 0.0
+  property int labelWeight: 400
+  property bool worldBackdrop: false
 
   function duration(ms) {
-    return reduceMotion ? 0 : ms
+    return reduceMotion ? 0 : Math.max(0, Math.round(ms * motionScale))
   }
 
-  // A strong ease-out, for anything appearing or moving in answer to the
-  // pointer: it starts at once and settles without a bounce.
-  readonly property var easeOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+  // A strong ease-out by default, synchronized with the active theme's
+  // `[motion] curve` token from shell.toml so shell transitions match
+  // Hyprland window motion.
+  readonly property var _defaultEaseOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+  property var easeOut: _defaultEaseOut
 
   property bool refreshPending: false
   property bool fontResolvePending: false
@@ -453,6 +464,15 @@ QtObject {
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
+    var nextMotionStyle = "glide"
+    var nextMotionScale = 1.0
+    var nextEaseOut = _defaultEaseOut
+    var nextControlShape = "match"
+    var nextElevation = "flat"
+    var nextLabelCase = "none"
+    var nextLabelTracking = 0.0
+    var nextLabelWeight = 400
+    var nextWorldBackdrop = false
     var v = values || {}
     for (var fullKey in v) {
       var dot = fullKey.indexOf(".")
@@ -487,6 +507,43 @@ QtObject {
         // Strings are passed through; styleRawNum/styleString coerce on read.
         // [style] is the legacy name for [controls].
         styleOut[key] = raw
+      } else if (section === "motion") {
+        if (key === "style") {
+          var ms = String(raw || "").trim().toLowerCase()
+          if (ms === "glide" || ms === "snap" || ms === "spring" || ms === "step") nextMotionStyle = ms
+        } else if (key === "scale") {
+          var sc = parseFloat(raw)
+          if (isFinite(sc) && sc >= 0 && sc <= 3.0) nextMotionScale = sc
+        } else if (key === "curve") {
+          var pts = String(raw || "").trim().split(/\s+/)
+          if (pts.length === 4) {
+            var p0 = parseFloat(pts[0]), p1 = parseFloat(pts[1]), p2 = parseFloat(pts[2]), p3 = parseFloat(pts[3])
+            if (isFinite(p0) && isFinite(p1) && isFinite(p2) && isFinite(p3)
+                && p0 >= 0 && p0 <= 1 && p2 >= 0 && p2 <= 1
+                && p1 >= -0.5 && p1 <= 1.5 && p3 >= -0.5 && p3 <= 1.5) {
+              nextEaseOut = [p0, p1, p2, p3, 1.0, 1.0]
+            }
+          }
+        }
+      } else if (section === "material") {
+        if (key === "control-shape") {
+          var cs = String(raw || "").trim().toLowerCase()
+          if (cs === "match" || cs === "pill" || cs === "square") nextControlShape = cs
+        } else if (key === "elevation") {
+          var el = String(raw || "").trim().toLowerCase()
+          if (el === "flat" || el === "bevel" || el === "shadow" || el === "glow") nextElevation = el
+        } else if (key === "label-case") {
+          var lc = String(raw || "").trim().toLowerCase()
+          if (lc === "none" || lc === "upper") nextLabelCase = lc
+        } else if (key === "label-tracking") {
+          var lt = parseFloat(raw)
+          if (isFinite(lt) && lt >= 0 && lt <= 0.2) nextLabelTracking = lt
+        } else if (key === "label-weight") {
+          var lw = parseInt(raw, 10)
+          if (isFinite(lw) && lw >= 300 && lw <= 800) nextLabelWeight = lw
+        } else if (key === "backdrop") {
+          nextWorldBackdrop = boolToken(raw, false)
+        }
       }
     }
     // Keep only a 1px sanity floor. Per-token overrides aren't clamped
@@ -502,6 +559,15 @@ QtObject {
     barScaleWithFont = nextBarScaleWithFont
     spacingOverrides = spacingOut
     styleOverrides = styleOut
+    motionStyle = nextMotionStyle
+    motionScale = nextMotionScale
+    easeOut = nextEaseOut
+    controlShape = nextControlShape
+    elevation = nextElevation
+    labelCase = nextLabelCase
+    labelTracking = nextLabelTracking
+    labelWeight = nextLabelWeight
+    worldBackdrop = nextWorldBackdrop
   }
 
   property Process hyprctlProc: Process {
