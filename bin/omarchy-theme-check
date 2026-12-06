@@ -1,0 +1,179 @@
+#!/bin/bash
+
+# omarchy:summary=Verify theme palette contrast and Material Protocol v1 invariants
+# omarchy:args=[<theme-dir>...]
+
+# Checks one or more theme directories (default: all built-in themes under
+# $OMARCHY_PATH/themes) for:
+#   1. Valid colors.toml resolving background, foreground, and accent hexes.
+#   2. Generated Material Protocol v1 contract (theme.json + theme.css) with
+#      zero unresolved {{ ... }} placeholders.
+#   3. WCAG 2.1 contrast >= 4.5:1 for text.base, text.muted, and text.accent
+#      on glass.base and surface.base, and text.onAccent on accent.fill.
+#   4. Glass-gap separation >= 10/255 between solid interactive surfaces
+#      (surface.base, surface.hover, surface.selected) and all 4 glass shades.
+
+set -euo pipefail
+export LC_NUMERIC=C
+
+if (( $# == 0 )) || ( (( $# == 1 )) && [[ ${1:-} == "--all" ]] ); then
+  shopt -s nullglob
+  themes=("$OMARCHY_PATH"/themes/*/)
+  shopt -u nullglob
+else
+  themes=("$@")
+fi
+
+if (( ${#themes[@]} == 0 )); then
+  echo "No theme directories found." >&2
+  exit 1
+fi
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+failed=0
+idx=0
+
+for dir in "${themes[@]}"; do
+  idx=$((idx + 1))
+  dir="${dir%/}"
+  name=$(basename -- "$dir")
+  if [[ ! -f $dir/colors.toml ]]; then
+    echo "FAIL $name: missing colors.toml" >&2
+    failed=1
+    continue
+  fi
+
+  # Validate raw core color definitions before omarchy-theme-color applies fallbacks.
+  if ! awk '
+    BEGIN { bg = 0; fg = 0; bad = 0 }
+    /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+    {
+      line = $0
+      sub(/[[:space:]]*#[^"]*$/, "", line)
+      if (match(line, /^[[:space:]]*(background|foreground|accent)[[:space:]]*=[[:space:]]*(.*)[[:space:]]*$/, m)) {
+        k = m[1]; v = m[2]
+        sub(/[[:space:]]+$/, "", v)
+        if (v ~ /^".*"$/ || v ~ /^'\''.*'\''$/) v = substr(v, 2, length(v) - 2)
+        if (v !~ /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/ &&
+            v !~ /^0[xX][0-9A-Fa-f]{8}$/ &&
+            v !~ /^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$/ &&
+            v !~ /^[Rr][Gg][Bb][Aa]?\( *[0-9]+ *, *[0-9]+ *, *[0-9]+ *(, *[0-9.]+ *)?\)$/) bad = 1
+        else if (k == "background") bg = 1
+        else if (k == "foreground") fg = 1
+      }
+    }
+    END { exit (bg && fg && !bad) ? 0 : 1 }
+  ' "$dir/colors.toml"; then
+    echo "FAIL $name: missing or malformed core colors in colors.toml" >&2
+    failed=1
+    continue
+  fi
+
+  home="$scratch/$idx"
+  next="$home/.local/state/omarchy/current/next-theme"
+  mkdir -p "$next"
+  cp "$dir/colors.toml" "$next/colors.toml"
+  [[ -f $dir/light.mode ]] && cp "$dir/light.mode" "$next/light.mode"
+  [[ -f $dir/backdrop.frag ]] && cp "$dir/backdrop.frag" "$next/backdrop.frag"
+  [[ -f $dir/theme.json ]] && cp "$dir/theme.json" "$next/theme.json"
+  [[ -f $dir/theme.css ]] && cp "$dir/theme.css" "$next/theme.css"
+
+  if ! HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$OMARCHY_PATH" OMARCHY_THEME_NAME="$name" PATH="$OMARCHY_PATH/bin:$PATH" omarchy-theme-set-templates >/dev/null 2>&1; then
+    echo "FAIL $name: omarchy-theme-set-templates failed" >&2
+    failed=1
+    continue
+  fi
+
+  if [[ ! -f $next/theme.json || ! -f $next/theme.css ]]; then
+    echo "FAIL $name: missing theme.json or theme.css" >&2
+    failed=1
+    continue
+  fi
+
+  if ! fields=$(jq -er '
+    if ((.motion.curve | type == "array" and length == 4) and (.world.backdrop | type == "boolean")) | not then
+      error("invalid motion.curve or world.backdrop")
+    else
+      [
+        "glass_base\t" + .glass.base,
+        "glass_raised\t" + .glass.raised,
+        "glass_sunken\t" + .glass.sunken,
+        "glass_deep\t" + .glass.deep,
+        "surface_base\t" + .surface.base,
+        "surface_hover\t" + .surface.hover,
+        "surface_selected\t" + .surface.selected,
+        "surface_muted\t" + .surface.muted,
+        "text_base\t" + .text.base,
+        "text_muted\t" + .text.muted,
+        "text_accent\t" + .text.accent,
+        "text_on_accent\t" + .text.onAccent,
+        "accent_fill\t" + .accent.fill
+      ] | .[]
+    end
+  ' "$next/theme.json" 2>/dev/null); then
+    echo "FAIL $name: invalid theme.json" >&2
+    failed=1
+    continue
+  fi
+
+  if [[ -f $next/hyprland.lua ]] && command -v luac >/dev/null 2>&1; then
+    if ! luac -p "$next/hyprland.lua" >/dev/null 2>&1; then
+      echo "FAIL $name: generated hyprland.lua has invalid Lua syntax" >&2
+      failed=1
+      continue
+    fi
+  fi
+
+  if jq 'del(.name)' "$next/theme.json" | grep -q '{{' || grep -q '{{' "$next/theme.css"; then
+    echo "FAIL $name: unresolved template token in theme.json or theme.css" >&2
+    failed=1
+    continue
+  fi
+
+  # Verify WCAG >= 4.5:1 and >= 10/255 glass-gap invariants in pure awk.
+  if ! printf '%s\n' "$fields" | awk -F '\t' -v name="$name" '
+    function hx(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+    function ch(col, pos) { return hx(substr(col, pos, 1)) * 16 + hx(substr(col, pos + 1, 1)) }
+    function lin(v) { v /= 255.0; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+    function lum(c) { return 0.2126 * lin(ch(c, 2)) + 0.7152 * lin(ch(c, 4)) + 0.0722 * lin(ch(c, 6)) }
+    function cr(a, b,    la, lb, hi, lo) { la = lum(a); lb = lum(b); hi = la > lb ? la : lb; lo = la < lb ? la : lb; return (hi + 0.05) / (lo + 0.05) }
+    function md(a, b,    dr, dg, db, m) {
+      dr = ch(a, 2) - ch(b, 2); if (dr < 0) dr = -dr
+      dg = ch(a, 4) - ch(b, 4); if (dg < 0) dg = -dg
+      db = ch(a, 6) - ch(b, 6); if (db < 0) db = -db
+      m = dr > dg ? dr : dg; return m > db ? m : db
+    }
+    { v[$1] = $2 }
+    END {
+      err = 0
+      # Contrast checks across all glass and solid surfaces
+      split("glass_base glass_raised glass_sunken glass_deep surface_base surface_hover surface_selected surface_muted", planes, " ")
+      for (i = 1; i <= 8; i++) {
+        p = planes[i]
+        if (cr(v["text_base"], v[p]) < 4.5)   { printf "FAIL %s: text.base on %s %.2f < 4.5\n", name, p, cr(v["text_base"], v[p]) > "/dev/stderr"; err = 1 }
+        if (cr(v["text_muted"], v[p]) < 4.5)  { printf "FAIL %s: text.muted on %s %.2f < 4.5\n", name, p, cr(v["text_muted"], v[p]) > "/dev/stderr"; err = 1 }
+        if (cr(v["text_accent"], v[p]) < 4.5) { printf "FAIL %s: text.accent on %s %.2f < 4.5\n", name, p, cr(v["text_accent"], v[p]) > "/dev/stderr"; err = 1 }
+      }
+      if (cr(v["text_on_accent"], v["accent_fill"]) < 4.5) { printf "FAIL %s: text.onAccent on accent.fill %.2f < 4.5\n", name, cr(v["text_on_accent"], v["accent_fill"]) > "/dev/stderr"; err = 1 }
+      # Glass-gap checks
+      split("glass_base glass_raised glass_sunken glass_deep", gs, " ")
+      split("surface_base surface_hover surface_selected surface_muted", ss, " ")
+      for (i = 1; i <= 4; i++) {
+        for (j = 1; j <= 4; j++) {
+          d = md(v[ss[i]], v[gs[j]])
+          if (d < 10) { printf "FAIL %s: %s too close to %s (%d/255 < 10)\n", name, ss[i], gs[j], d > "/dev/stderr"; err = 1 }
+        }
+      }
+      exit err
+    }
+  '; then
+    failed=1
+    continue
+  fi
+
+  echo "ok - $name"
+done
+
+exit "$failed"
